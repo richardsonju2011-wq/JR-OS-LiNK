@@ -1,0 +1,16 @@
+linux-image-amd64
+live-boot
+systemd-sysv
+firmware-amd-graphics
+xserver-xorg-core
+xserver-xorg-video-amdgpu
+xserver-xorg-video-ati
+xserver-xorg-input-libinput
+xinit
+xauth
+ffmpeg
+v4l-utils
+alsa-utils
+fonts-dejavu-core
+usbutils
+udev

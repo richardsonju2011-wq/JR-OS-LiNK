@@ -1,0 +1,16 @@
+name: Build JR OS LiNK
+on:
+  workflow_dispatch:
+jobs:
+  iso:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build inside Debian
+        run: |
+          docker run --rm --privileged -v "$PWD:/work" -w /work debian:trixie bash ./build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: JR-OS-LiNK-BARLA-build001
+          path: '*.iso'
+          if-no-files-found: error

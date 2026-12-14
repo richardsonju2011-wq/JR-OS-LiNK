@@ -1,0 +1,30 @@
+#!/bin/bash
+# Prototype: USB UVC capture via V4L2 rendered through FFplay.
+set -u
+export SDL_AUDIODRIVER=alsa
+export SDL_VIDEODRIVER=x11
+shopt -s nullglob
+show_no_signal() {
+  timeout 3s ffplay -hide_banner -loglevel error -noborder -fs \
+    -f lavfi -i "color=c=0x080c14:s=1280x720:r=5,drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf:text='JR OS LiNK - Connect capture card':fontcolor=white:fontsize=36:x=(w-tw)/2:y=(h-th)/2" 2>/dev/null || true
+}
+while true; do
+  device=''
+  candidates=(/dev/v4l/by-id/*video-index0 /dev/video*)
+  for candidate in "${candidates[@]}"; do
+    [[ -c "$candidate" ]] || continue
+    properties=$(udevadm info -q property -n "$candidate" 2>/dev/null || true)
+    grep -q '^ID_BUS=usb$' <<< "$properties" || continue
+    if v4l2-ctl -d "$candidate" --list-formats-ext 2>/dev/null | grep -Eq 'MJPG|YUYV|NV12'; then
+      device="$candidate"
+      break
+    fi
+  done
+  if [[ -n "$device" ]]; then
+    ffplay -hide_banner -loglevel warning -fflags nobuffer -flags low_delay \
+      -framedrop -fs -f v4l2 -i "$device" -window_title 'JR OS LiNK' || true
+  else
+    show_no_signal
+  fi
+  sleep 1
+done
