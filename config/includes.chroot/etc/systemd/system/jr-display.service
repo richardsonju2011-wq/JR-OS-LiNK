@@ -1,10 +1,10 @@
 [Unit]
 Description=JR OS LiNK capture display
-After=systemd-user-sessions.service systemd-udev-trigger.service
+After=systemd-user-sessions.service systemd-udev-trigger.service systemd-backlight@backlight:amdgpu_bl0.service
 Conflicts=getty@tty1.service
-
 [Service]
 Type=simple
+ExecStartPre=/usr/local/bin/jr-brightness
 ExecStart=/usr/bin/xinit /usr/local/bin/jr-display -- /usr/bin/Xorg :0 vt1 -nolisten tcp
 Restart=always
 RestartSec=2
@@ -12,6 +12,5 @@ StandardInput=tty
 TTYPath=/dev/tty1
 TTYReset=yes
 TTYVHangup=yes
-
 [Install]
 WantedBy=multi-user.target

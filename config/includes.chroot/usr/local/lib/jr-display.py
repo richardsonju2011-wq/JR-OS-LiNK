@@ -1,0 +1,79 @@
+import gi, glob, subprocess, time
+gi.require_version('Gtk','3.0')
+gi.require_version('Gst','1.0')
+from gi.repository import Gtk, Gst, GLib
+Gst.init(None)
+win=Gtk.Window()
+win.fullscreen()
+win.connect('destroy',Gtk.main_quit)
+stack=Gtk.Stack()
+win.add(stack)
+label=Gtk.Label()
+label.set_markup('<span foreground="#60a5fa" size="32000" weight="bold">JR OS LiNK</span>\n\n<span foreground="white" size="18000">Connect your capture card</span>\n\n<span foreground="#94a3b8">Waiting for video input</span>')
+css=Gtk.CssProvider()
+css.load_from_data(b'window, stack { background-color: #080c14; }')
+Gtk.StyleContext.add_provider_for_screen(win.get_screen(),css,Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+stack.add_named(label,'waiting')
+pipeline=None
+device=None
+widget=None
+last_frame=0
+started=0
+def stop():
+    global pipeline,device,widget
+    stack.set_visible_child_name('waiting')
+    if pipeline:
+        pipeline.set_state(Gst.State.NULL)
+    if widget:
+        stack.remove(widget)
+    pipeline=device=widget=None
+def candidates():
+    for d in sorted(glob.glob('/dev/v4l/by-id/*video-index0')+glob.glob('/dev/video*')):
+        try:
+            p=subprocess.check_output(['udevadm','info','-q','property','-n',d],text=True,timeout=2)
+            f=subprocess.check_output(['v4l2-ctl','-d',d,'--list-formats-ext'],text=True,timeout=2)
+            if 'ID_BUS=usb' in p and any(x in f for x in ('MJPG','YUYV','NV12')):
+                yield d
+        except (OSError,subprocess.SubprocessError): pass
+def frame_probe(pad,info):
+    global last_frame
+    last_frame=time.monotonic()
+    return Gst.PadProbeReturn.OK
+def tick():
+    global pipeline,device,widget,last_frame,started
+    if pipeline:
+        bus=pipeline.get_bus()
+        msg=bus.pop_filtered(Gst.MessageType.ERROR|Gst.MessageType.EOS)
+        if msg or time.monotonic()-max(last_frame,started)>8:
+            if msg and msg.type==Gst.MessageType.ERROR: print(msg.parse_error(),flush=True)
+            stop()
+        elif last_frame>started:
+            stack.set_visible_child_name('video')
+        return True
+    device=next(candidates(),None)
+    if not device: return True
+    for desc in ('glupload ! glcolorconvert ! gtkglsink name=screen sync=false','videoconvert ! gtksink name=screen sync=false'):
+        try:
+            pipeline=Gst.parse_launch('v4l2src name=source ! decodebin ! queue max-size-buffers=2 max-size-bytes=0 max-size-time=0 leaky=downstream ! '+desc)
+            pipeline.get_by_name('source').set_property('device',device)
+            sink=pipeline.get_by_name('screen')
+            sink.set_property('force-aspect-ratio',True)
+            widget=sink.get_property('widget')
+            stack.add_named(widget,'video')
+            widget.show()
+            sink.get_static_pad('sink').add_probe(Gst.PadProbeType.BUFFER,frame_probe)
+            started=time.monotonic()
+            last_frame=0
+            if pipeline.set_state(Gst.State.PLAYING)==Gst.StateChangeReturn.FAILURE: raise RuntimeError('pipeline startup failed')
+            print('Capture backend:',desc,flush=True)
+            return True
+        except Exception as e:
+            print(e,flush=True)
+            stop()
+            device=next(candidates(),None)
+            if not device: break
+    return True
+win.show_all()
+stack.set_visible_child_name('waiting')
+GLib.timeout_add(1000,tick)
+Gtk.main()

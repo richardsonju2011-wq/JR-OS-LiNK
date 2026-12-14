@@ -1,16 +1,23 @@
 name: Build JR OS LiNK
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['config/**', 'build.sh', 'auto/**', '.github/workflows/build.yml']
 jobs:
   iso:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Build inside Debian
+      - name: Check source syntax
         run: |
-          docker run --rm --privileged -v "$PWD:/work" -w /work debian:trixie bash ./build.sh
+          python3 -m py_compile config/includes.chroot/usr/local/lib/jr-display.py
+          bash -n build.sh config/includes.chroot/usr/local/bin/jr-display
+          sh -n config/includes.chroot/usr/local/bin/jr-brightness
+      - name: Build inside Debian
+        run: docker run --rm --privileged -v "$PWD:/work" -w /work debian:trixie bash ./build.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: JR-OS-LiNK-BARLA-build001
+          name: JR-OS-LiNK-BARLA-build002
           path: '*.iso'
           if-no-files-found: error

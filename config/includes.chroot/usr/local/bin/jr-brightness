@@ -1,0 +1,5 @@
+#!/bin/sh
+for d in /sys/class/backlight/*; do
+    [ -r "$d/max_brightness" ] || continue
+    cat "$d/max_brightness" > "$d/brightness" || true
+done
