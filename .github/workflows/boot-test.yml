@@ -1,0 +1,45 @@
+name: Test Build 001 UEFI boot
+on:
+  workflow_dispatch:
+jobs:
+  boot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: JR-OS-LiNK-BARLA-build001
+          run-id: 49342791931
+          github-token: ${{ github.token }}
+          path: image
+      - name: Install emulator
+        run: sudo apt-get update && sudo apt-get install -y qemu-system-x86 ovmf
+      - name: Boot and capture actual display
+        run: |
+          mkdir -p evidence
+          iso=$(find image -name '*.iso' -print -quit)
+          test -n "$iso"
+          sha256sum "$iso" > evidence/sha256.txt
+          cp /usr/share/OVMF/OVMF_VARS_4M.fd /tmp/link-vars.fd
+          qemu-system-x86_64 -machine q35 -accel tcg -cpu max -smp 2 -m 4096 -nic none -vga std -display none -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/link-vars.fd -cdrom "$iso" -boot d -serial file:evidence/serial.log -monitor unix:/tmp/link-monitor,server=on,wait=off -daemonize -pidfile /tmp/link.pid
+          python3 - <<'PY'
+          import socket,time,pathlib
+          s=socket.socket(socket.AF_UNIX)
+          s.connect('/tmp/link-monitor')
+          for t in (15,45,90,150,240):
+              time.sleep(t if t==15 else t-prev)
+              s.sendall(f'screendump {pathlib.Path.cwd()}/evidence/screen-{t}.ppm\n'.encode())
+              prev=t
+          s.sendall(b'quit\n')
+          PY
+          sudo apt-get install -y imagemagick
+          for f in evidence/*.ppm; do convert "$f" "${f%.ppm}.png"; done
+          rm evidence/*.ppm
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: BARLA-build001-boot-evidence
+          path: evidence/
